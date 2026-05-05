@@ -1,0 +1,253 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+  background-color: #1a1a1a;
+  color: #fff;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  padding: 8px 16px;
+  background: #252525;
+  border-bottom: 1px solid #333;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 100;
+  -webkit-app-region: drag;
+}
+
+.title {
+  font-weight: bold;
+  font-size: 14px;
+  margin-right: 20px;
+  -webkit-app-region: drag;
+}
+
+.btn, select, #btn-new {
+  -webkit-app-region: no-drag;
+}
+
+.btn {
+  background: #333;
+  border: 1px solid #444;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn:hover {
+  background: #444;
+}
+
+.btn-primary {
+  background: #0078d4;
+  border: none;
+}
+
+.btn-primary:hover {
+  background: #0086ed;
+}
+
+.app-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  background: #2b2b2b;
+  padding: 6px 16px;
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid #333;
+  flex-wrap: wrap;
+}
+
+.tool-btn {
+  padding: 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ccc;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tool-btn:hover {
+  background: #3a3a3a;
+  color: #fff;
+}
+
+.tool-btn.active {
+  background: #444;
+  border-color: #0078d4;
+  color: #fff;
+}
+
+.tool-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.workspace {
+  flex: 1;
+  background: #111;
+  overflow: hidden; /* No more scrollbars when fitting */
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#canvas-container {
+  box-shadow: 0 0 40px rgba(0,0,0,0.8);
+  background: #fff;
+}
+
+.floating-actions {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #252525;
+  padding: 8px 16px;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid #444;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  z-index: 1000;
+}
+
+.swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.1s;
+}
+
+.swatch:hover {
+  transform: scale(1.2);
+}
+
+.swatch.active {
+  border-color: #fff;
+  box-shadow: 0 0 5px rgba(255,255,255,0.5);
+}
+
+.delay-badge {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 120px;
+    font-weight: bold;
+    color: white;
+    text-shadow: 0 0 20px rgba(0,0,0,0.5);
+    z-index: 2000;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.delay-badge.show {
+    opacity: 1;
+}
+
+.dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.dropdown-content {
+  display: none;
+  position: absolute;
+  background-color: #252525;
+  min-width: 120px;
+  box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.5);
+  z-index: 1001;
+  border: 1px solid #444;
+  border-radius: 4px;
+}
+
+.dropdown:hover .dropdown-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.dropdown-content .tool-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 0;
+}
+
+.prop-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+}
+
+.color-swatches {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.prop-btn {
+  background: #333;
+  border: 1px solid #444;
+  color: #fff;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  min-width: 24px;
+}
+
+.prop-btn.active {
+  background: #0078d4;
+  border-color: #008bed;
+}
+
+#custom-color {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+#delay-select {
+  background: #333;
+  border: 1px solid #444;
+  color: #fff;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  height: 36px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "screentaker",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "vite": "^5.0.0"
+  }
+}
