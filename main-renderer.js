@@ -62,7 +62,9 @@ class ScreenTakerEditor {
         
         this.tool = 'select';
         this.color = '#ff0000';
+        this.highlightColor = '#ffff00';
         this.brushSize = 4;
+
         this.fontSize = 24;
         this.fontFamily = 'Arial';
         this.bgImage = null;
@@ -76,7 +78,11 @@ class ScreenTakerEditor {
         this.initKeyboard();
         this.initFabricEvents();
         this.initHistory();
+        this.lockAspect = false;
+        this.canvas.uniformScaling = this.lockAspect; // Fix for Fabric v4+
     }
+
+
 
     initHistory() {
         // We use manual state saving now to prevent ephemeral objects (like crop handles)
@@ -156,14 +162,18 @@ class ScreenTakerEditor {
                     fill: 'transparent',
                     stroke: this.color,
                     strokeWidth: this.brushSize,
+                    strokeUniform: true,
+                    lockUniScaling: this.lockAspect
                 });
                 this.canvas.add(this.currentShape);
             } else if (this.tool === 'arrow') {
                 this.currentShape = new fabric.Arrow([this.startX, this.startY, this.startX, this.startY], {
                     stroke: this.color,
                     strokeWidth: this.brushSize,
+                    strokeUniform: true,
                     selectable: true,
-                    strokeLineCap: 'round'
+                    strokeLineCap: 'round',
+                    lockUniScaling: this.lockAspect
                 });
                 this.canvas.add(this.currentShape);
             } else if (this.tool === 'circle') {
@@ -174,6 +184,8 @@ class ScreenTakerEditor {
                     fill: 'transparent',
                     stroke: this.color,
                     strokeWidth: this.brushSize,
+                    strokeUniform: true,
+                    lockUniScaling: this.lockAspect
                 });
                 this.canvas.add(this.currentShape);
             } else if (this.tool === 'triangle') {
@@ -185,6 +197,8 @@ class ScreenTakerEditor {
                     fill: 'transparent',
                     stroke: this.color,
                     strokeWidth: this.brushSize,
+                    strokeUniform: true,
+                    lockUniScaling: this.lockAspect
                 });
                 this.canvas.add(this.currentShape);
             } else if (this.tool === 'crop') {
@@ -200,21 +214,18 @@ class ScreenTakerEditor {
                 });
                 this.canvas.add(this.currentShape);
             } else if (this.tool === 'text') {
-                const text = new fabric.IText('Tap to type', {
+                this.currentShape = new fabric.Rect({
                     left: this.startX,
                     top: this.startY,
-                    fontFamily: this.fontFamily,
-                    fontSize: this.fontSize,
-                    fontWeight: this.isBold ? 'bold' : 'normal',
-                    fontStyle: this.isItalic ? 'italic' : 'normal',
-                    underline: this.isUnderline,
-                    fill: this.color
+                    width: 0,
+                    height: 0,
+                    fill: 'rgba(0,120,212,0.05)',
+                    stroke: '#0078d4',
+                    strokeWidth: 1,
+                    strokeDashArray: [3, 3],
+                    selectable: false
                 });
-                this.canvas.add(text);
-                this.canvas.setActiveObject(text);
-                text.enterEditing();
-                text.selectAll();
-                this.setTool('select');
+                this.canvas.add(this.currentShape);
             } else if (this.tool === 'blur') {
                 this.currentShape = new fabric.Rect({
                     left: this.startX,
@@ -222,10 +233,12 @@ class ScreenTakerEditor {
                     width: 0,
                     height: 0,
                     fill: 'rgba(255,255,255,0.01)', // Almost invisible but catches filters
-                    stroke: 'transparent'
+                    stroke: 'transparent',
+                    lockUniScaling: this.lockAspect
                 });
                 this.canvas.add(this.currentShape);
             }
+
         });
 
         this.canvas.on('mouse:move', (options) => {
@@ -235,7 +248,7 @@ class ScreenTakerEditor {
             const x = pointer.x;
             const y = pointer.y;
 
-            if (this.tool === 'rect' || this.tool === 'blur' || this.tool === 'triangle' || this.tool === 'crop') {
+            if (this.tool === 'rect' || this.tool === 'blur' || this.tool === 'triangle' || this.tool === 'crop' || this.tool === 'text') {
                 this.currentShape.set({
                     width: Math.abs(x - this.startX),
                     height: Math.abs(y - this.startY),
@@ -243,6 +256,7 @@ class ScreenTakerEditor {
                     top: Math.min(y, this.startY)
                 });
             } else if (this.tool === 'circle') {
+
                 this.currentShape.set({
                     radius: Math.max(Math.abs(x - this.startX), Math.abs(y - this.startY)) / 2,
                     left: Math.min(x, this.startX),
@@ -259,14 +273,59 @@ class ScreenTakerEditor {
             if (this.tool === 'blur' && this.currentShape) {
                 this.applyBlurToRect(this.currentShape);
                 stateChanged = true;
+                this.setTool('select');
             } else if (this.tool === 'arrow' && this.currentShape) {
                 this.currentShape.setCoords();
                 this.canvas.setActiveObject(this.currentShape);
                 stateChanged = true;
                 this.setTool('select');
-            } else if (this.currentShape) {
+            } else if (this.tool === 'text' && this.currentShape) {
+                const rect = this.currentShape;
+                const width = rect.width * rect.scaleX;
+                const height = rect.height * rect.scaleY;
+                this.canvas.remove(rect);
+                
+                let text;
+                if (width > 10 && height > 10) {
+                    const fontSize = Math.max(12, Math.min(height * 0.8, 120));
+                    text = new fabric.Textbox('Type here', {
+                        left: rect.left,
+                        top: rect.top,
+                        width: width,
+                        fontFamily: this.fontFamily,
+                        fontSize: fontSize,
+                        fontWeight: this.isBold ? 'bold' : 'normal',
+                        fontStyle: this.isItalic ? 'italic' : 'normal',
+                        underline: this.isUnderline,
+                        fill: this.color
+                    });
+                } else {
+                    text = new fabric.IText('Tap to type', {
+                        left: this.startX,
+                        top: this.startY,
+                        fontFamily: this.fontFamily,
+                        fontSize: this.fontSize,
+                        fontWeight: this.isBold ? 'bold' : 'normal',
+                        fontStyle: this.isItalic ? 'italic' : 'normal',
+                        underline: this.isUnderline,
+                        fill: this.color
+                    });
+                }
+                this.canvas.add(text);
+                this.canvas.setActiveObject(text);
+                text.enterEditing();
+                text.selectAll();
+                this.setTool('select');
                 stateChanged = true;
+            } else if (this.currentShape) {
+                this.currentShape.setCoords();
+                this.canvas.setActiveObject(this.currentShape);
+                stateChanged = true;
+                if (['rect', 'circle', 'triangle'].includes(this.tool)) {
+                    this.setTool('select');
+                }
             }
+
             this.isMouseDown = false;
             this.currentShape = null;
             if (stateChanged) this.saveState();
@@ -341,22 +400,55 @@ class ScreenTakerEditor {
         cropBtn.style.color = '#fff';
     }
 
-    exitCropMode(confirm = false) {
+    async exitCropMode(confirm = false) {
         const cropRect = this.canvas.getObjects().find(obj => obj.name === 'crop-handle');
         if (cropRect) {
             if (confirm) {
                 const bg = this.bgImage;
                 const bgL = bg ? bg.left : 0;
                 const bgT = bg ? bg.top : 0;
+                
                 const cropData = {
                     x: cropRect.left - bgL,
                     y: cropRect.top - bgT,
                     width: cropRect.width * cropRect.scaleX,
                     height: cropRect.height * cropRect.scaleY
                 };
-                this.setImage(localStorage.getItem('last-full-screenshot'), cropData);
+
+                // Capture all annotation objects (excluding bg and crop handle)
+                const annotations = this.canvas.getObjects().filter(obj => 
+                    obj !== this.bgImage && 
+                    obj.name !== 'crop-handle' && 
+                    !obj.excludeFromExport
+                );
+
+                // Offset is relative to the top-left of the crop rect
+                const offsetX = -cropRect.left;
+                const offsetY = -cropRect.top;
+
+                // Mark as processing history to prevent saveState from firing in setImage
+                // We'll save state manually after restoring annotations.
+                const wasProcessing = this.isProcessingHistory;
+                this.isProcessingHistory = true;
+
+                await this.setImage(localStorage.getItem('last-full-screenshot'), cropData);
+
+                // Restore annotations with shift
+                annotations.forEach(obj => {
+                    obj.set({
+                        left: obj.left + offsetX,
+                        top: obj.top + offsetY
+                    });
+                    obj.setCoords();
+                    this.canvas.add(obj);
+                });
+
+                this.isProcessingHistory = wasProcessing;
+                this.canvas.renderAll();
+                this.saveState();
+            } else {
+                this.canvas.remove(cropRect);
             }
-            this.canvas.remove(cropRect);
         }
         
         const cropBtn = document.getElementById('tool-crop');
@@ -451,11 +543,14 @@ class ScreenTakerEditor {
         }
         
         this.canvas.isDrawingMode = (tool === 'pen' || tool === 'highlight');
-        // ...
         if (this.canvas.isDrawingMode) {
             this.canvas.freeDrawingBrush = new fabric.PencilBrush(this.canvas);
-            this.canvas.freeDrawingBrush.color = (tool === 'highlight') ? '#ffff0066' : this.color;
+            const activeColor = (tool === 'highlight') ? this.highlightColor : this.color;
+            this.canvas.freeDrawingBrush.color = (tool === 'highlight') ? `${activeColor}66` : activeColor;
             this.canvas.freeDrawingBrush.width = (tool === 'highlight') ? 20 : this.brushSize;
+            
+            // Update swatch UI to reflect active tool color
+            this.updateSwatchUI(activeColor);
         }
         
         // Update UI
@@ -464,81 +559,103 @@ class ScreenTakerEditor {
         });
     }
 
-    setImage(imgDataUrl, cropRect = null) {
-        this.lastCrop = cropRect;
-        fabric.Image.fromURL(imgDataUrl, (img) => {
-            this.canvas.clear();
-            this.canvas.backgroundColor = '#000'; // Restore background after clear
-            
-            // Calculate independent scales for X and Y for perfect mapping
-            const physicalWidth = img.width;
-            const physicalHeight = img.height;
-            const logicalWidth = this.logicalWidth || window.innerWidth;
-            const logicalHeight = this.logicalHeight || window.innerHeight;
-            
-            const scaleX = physicalWidth / logicalWidth;
-            const scaleY = physicalHeight / logicalHeight;
-            
-            if (cropRect) {
-                const finalWidth = Math.max(100, cropRect.width);
-                const finalHeight = Math.max(100, cropRect.height);
+    updateSwatchUI(color) {
+        document.querySelectorAll('.swatch').forEach(swatch => {
+            const isMatch = swatch.dataset.color.toLowerCase() === color.toLowerCase();
+            swatch.classList.toggle('active', isMatch);
+        });
+        const customColor = document.getElementById('custom-color');
+        if (customColor) customColor.value = color.length === 7 ? color : '#000000'; // Ensure valid hex
+    }
 
-                this.canvas.setWidth(finalWidth);
-                this.canvas.setHeight(finalHeight);
+
+    setImage(imgDataUrl, cropRect = null) {
+        return new Promise((resolve) => {
+            this.lastCrop = cropRect;
+            fabric.Image.fromURL(imgDataUrl, (img) => {
+                this.canvas.clear();
+                this.canvas.backgroundColor = '#000'; // Restore background after clear
                 
-                img.set({
-                    left: -cropRect.x,
-                    top: -cropRect.y,
-                    scaleX: 1 / scaleX,
-                    scaleY: 1 / scaleY,
-                    selectable: false,
-                    evented: false
-                });
-            } else {
-                // Full screen view
-                const finalWidth = Math.max(100, logicalWidth);
-                const finalHeight = Math.max(100, logicalHeight);
-                this.canvas.setWidth(finalWidth);
-                this.canvas.setHeight(finalHeight);
-                img.set({
-                    left: 0,
-                    top: 0,
-                    scaleX: 1 / scaleX,
-                    scaleY: 1 / scaleY,
-                    selectable: false,
-                    evented: false
-                });
-            }
-            
-            this.bgImage = img;
-            this.canvas.add(img);
-            this.canvas.sendToBack(img);
-            this.canvas.renderAll();
-            this.canvas.calcOffset();
-            console.log('Editor: Image set. Canvas size:', this.canvas.width, 'x', this.canvas.height);
-            
-            // Generate pre-blurred background for instant blur tools
-            try {
-                const blurCanvas = document.createElement('canvas');
-                blurCanvas.width = img.width;
-                blurCanvas.height = img.height;
-                const ctx = blurCanvas.getContext('2d');
-                ctx.filter = 'blur(15px)';
-                ctx.drawImage(img.getElement(), 0, 0);
+                // Calculate independent scales for X and Y for perfect mapping
+                const physicalWidth = img.width;
+                const physicalHeight = img.height;
+                const logicalWidth = this.logicalWidth || window.innerWidth;
+                const logicalHeight = this.logicalHeight || window.innerHeight;
                 
-                fabric.Image.fromURL(blurCanvas.toDataURL('image/jpeg', 0.8), (blurredImg) => {
-                    this.blurredBgImage = blurredImg;
-                });
-            } catch (e) {
-                console.error('Failed to generate blur background:', e);
-            }
-            
-            if (!this.isProcessingHistory) {
-                this.saveState();
-            }
-            
-            // Automatically fit to window on load
-            setTimeout(() => this.fitToWindow(), 100);
+                const scaleX = physicalWidth / logicalWidth;
+                const scaleY = physicalHeight / logicalHeight;
+                
+                if (cropRect) {
+                    const finalWidth = Math.max(100, cropRect.width);
+                    const finalHeight = Math.max(100, cropRect.height);
+
+                    this.canvas.setWidth(finalWidth);
+                    this.canvas.setHeight(finalHeight);
+                    
+                    img.set({
+                        left: -cropRect.x,
+                        top: -cropRect.y,
+                        scaleX: 1 / scaleX,
+                        scaleY: 1 / scaleY,
+                        selectable: false,
+                        evented: false
+                    });
+                } else {
+                    // Full screen view
+                    const finalWidth = Math.max(100, logicalWidth);
+                    const finalHeight = Math.max(100, logicalHeight);
+                    this.canvas.setWidth(finalWidth);
+                    this.canvas.setHeight(finalHeight);
+                    img.set({
+                        left: 0,
+                        top: 0,
+                        scaleX: 1 / scaleX,
+                        scaleY: 1 / scaleY,
+                        selectable: false,
+                        evented: false
+                    });
+                }
+                
+                this.bgImage = img;
+                this.canvas.add(img);
+                this.canvas.sendToBack(img);
+                this.canvas.renderAll();
+                this.canvas.calcOffset();
+                console.log('Editor: Image set. Canvas size:', this.canvas.width, 'x', this.canvas.height);
+                
+                // Generate pre-blurred background for instant blur tools
+                try {
+                    const blurCanvas = document.createElement('canvas');
+                    blurCanvas.width = img.width;
+                    blurCanvas.height = img.height;
+                    const ctx = blurCanvas.getContext('2d');
+                    ctx.filter = 'blur(15px)';
+                    ctx.drawImage(img.getElement(), 0, 0);
+                    
+                    fabric.Image.fromURL(blurCanvas.toDataURL('image/jpeg', 0.8), (blurredImg) => {
+                        this.blurredBgImage = blurredImg;
+                        
+                        if (!this.isProcessingHistory) {
+                            this.saveState();
+                        }
+                        
+                        // Automatically fit to window on load
+                        setTimeout(() => {
+                            this.fitToWindow();
+                            resolve();
+                        }, 100);
+                    });
+                } catch (e) {
+                    console.error('Failed to generate blur background:', e);
+                    if (!this.isProcessingHistory) {
+                        this.saveState();
+                    }
+                    setTimeout(() => {
+                        this.fitToWindow();
+                        resolve();
+                    }, 100);
+                }
+            });
         });
     }
 
@@ -603,7 +720,32 @@ class ScreenTakerEditor {
             this.isProcessingHistory = false;
         });
     }
+
+    exportCanvas() {
+        // Save current view state
+        const zoom = this.canvas.getZoom();
+        const vpt = this.canvas.viewportTransform ? [...this.canvas.viewportTransform] : [1, 0, 0, 1, 0, 0];
+        
+        // Reset to identity to get clean export of the canvas area
+        this.canvas.setZoom(1);
+        this.canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+        
+        const dataUrl = this.canvas.toDataURL({
+            format: 'png',
+            multiplier: 2,
+            enableRetinaScaling: false,
+            withoutBackground: true // Ensure no black padding
+        });
+        
+        // Restore view state
+        this.canvas.setViewportTransform(vpt);
+        this.canvas.setZoom(zoom);
+        this.canvas.renderAll();
+        
+        return dataUrl;
+    }
 }
+
 
 const editor = new ScreenTakerEditor('main-canvas');
 
@@ -614,15 +756,10 @@ window.electronAPI.onBaseScreenshot((data) => {
     editor.logicalHeight = data.logicalBounds.height;
 });
 
-window.electronAPI.onProcessSnip((selection) => {
-    const fullImg = localStorage.getItem('last-full-screenshot');
-    editor.setImage(fullImg, selection);
-});
-
 document.querySelectorAll('.tool-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+        if (btn.id.startsWith('settings-') || btn.id === 'btn-settings') return;
         const tool = btn.id.replace('tool-', '');
-        if (tool === 'settings') return;
         editor.setTool(tool);
     });
 });
@@ -644,8 +781,10 @@ const btnNew = document.getElementById('btn-new');
 const delaySelect = document.getElementById('delay-select');
 const delayBadge = document.getElementById('delay-badge');
 
+
 btnNew.addEventListener('click', () => {
     const delay = parseInt(delaySelect.value);
+
     
     if (delay > 0) {
         let count = delay;
@@ -657,8 +796,6 @@ btnNew.addEventListener('click', () => {
             if (count <= 0) {
                 clearInterval(timer);
                 delayBadge.classList.remove('show');
-                // The 500ms hide delay is inside startSnip, so we call it 
-                // immediately and the user sees the countdown finish.
                 window.electronAPI.startSnip();
             } else {
                 delayBadge.innerText = count;
@@ -669,22 +806,38 @@ btnNew.addEventListener('click', () => {
     }
 });
 
+document.getElementById('btn-record').addEventListener('click', () => {
+    startRecording();
+});
+
+
+document.getElementById('btn-stop-record').addEventListener('click', () => {
+    stopRecording();
+});
+
+window.electronAPI.onProcessSnip((selection) => {
+    const fullImg = localStorage.getItem('last-full-screenshot');
+    editor.setImage(fullImg, selection);
+});
+
+
+
 async function handleSave() {
     const defaultPath = localStorage.getItem('default-save-path');
-    const dataUrl = editor.canvas.toDataURL({ format: 'png', multiplier: 2 }); // High quality export
+    const dataUrl = editor.exportCanvas();
     const filename = `screenshot-${Date.now()}.png`;
     const result = await window.electronAPI.saveFile({ dataUrl, filename, defaultPath });
-    if (result) new Notification('ScreenTaker', { body: `Saved to: ${result}` });
+    if (result) showNotification('ScreenTaker', { body: `Saved to: ${result}` });
 }
 
 document.getElementById('btn-save').addEventListener('click', handleSave);
 async function handleCopy() {
-    const dataUrl = editor.canvas.toDataURL({ format: 'png', multiplier: 2 });
+    const dataUrl = editor.exportCanvas();
     const res = await fetch(dataUrl);
     const blob = await res.blob();
     const item = new ClipboardItem({ 'image/png': blob });
     await navigator.clipboard.write([item]);
-    new Notification('ScreenTaker', { body: 'Copied to clipboard!' });
+    showNotification('ScreenTaker', { body: 'Copied to clipboard!' });
 }
 
 document.getElementById('btn-copy').addEventListener('click', handleCopy);
@@ -697,10 +850,83 @@ document.getElementById('btn-clear').addEventListener('click', () => {
         // setImage automatically saves state at the end
     }
 });
-document.getElementById('btn-settings').addEventListener('click', async () => {
+
+
+// Change Save Directory
+const settingsSaveDirBtn = document.getElementById('settings-save-dir');
+if (settingsSaveDirBtn) {
+  settingsSaveDirBtn.addEventListener('click', async () => {
     const dir = await window.electronAPI.selectDirectory();
     if (dir) localStorage.setItem('default-save-path', dir);
+    // Close dropdown after selection
+    const dropdown = document.getElementById('settings-dropdown');
+    if (dropdown) dropdown.classList.remove('open');
+  });
+}
+
+// About ScreenTaker modal
+const aboutBtn = document.getElementById('settings-about');
+if (aboutBtn) {
+  aboutBtn.addEventListener('click', () => {
+    document.getElementById('about-modal').classList.remove('hidden');
+    const dropdown = document.getElementById('settings-dropdown');
+    if (dropdown) dropdown.classList.remove('open');
+  });
+}
+
+document.getElementById('about-close').addEventListener('click', () => {
+    document.getElementById('about-modal').classList.add('hidden');
 });
+
+// Theme Toggle Logic
+const themeToggleBtn = document.getElementById('settings-toggle-theme');
+if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => {
+        document.body.classList.toggle('light-theme');
+        const isLight = document.body.classList.contains('light-theme');
+        localStorage.setItem('theme', isLight ? 'light' : 'dark');
+        
+        // Close dropdown
+        const dropdown = document.getElementById('settings-dropdown');
+        if (dropdown) dropdown.classList.remove('open');
+    });
+}
+
+// Initialize Theme
+if (localStorage.getItem('theme') === 'light') {
+    document.body.classList.add('light-theme');
+}
+
+// Notifications Toggle Logic
+const notificationToggleBtn = document.getElementById('settings-toggle-notifications');
+let notificationsEnabled = localStorage.getItem('notifications-enabled') !== 'false'; // Default to true
+
+function updateNotificationButton() {
+    if (notificationToggleBtn) {
+        notificationToggleBtn.innerText = `Notifications: ${notificationsEnabled ? 'On' : 'Off'}`;
+    }
+}
+
+if (notificationToggleBtn) {
+    updateNotificationButton();
+    notificationToggleBtn.addEventListener('click', () => {
+        notificationsEnabled = !notificationsEnabled;
+        localStorage.setItem('notifications-enabled', notificationsEnabled);
+        updateNotificationButton();
+    });
+}
+
+function showNotification(title, options) {
+    if (notificationsEnabled) {
+        new Notification(title, options);
+    }
+}
+
+
+// Close settings dropdown when clicking outside
+
+
+
 
 // Zoom Controls
 document.getElementById('btn-zoom-in').addEventListener('click', () => {
@@ -729,9 +955,21 @@ document.querySelectorAll('.swatch').forEach(swatch => {
         document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
         swatch.classList.add('active');
         const color = swatch.dataset.color;
-        editor.color = color;
         
-        const activeObject = editor.canvas.getActiveObject();
+        if (editor.tool === 'highlight') {
+            editor.highlightColor = color;
+            if (editor.canvas.freeDrawingBrush) {
+                editor.canvas.freeDrawingBrush.color = `${color}66`;
+            }
+        } else {
+            editor.color = color;
+            if (editor.tool === 'pen' && editor.canvas.freeDrawingBrush) {
+                editor.canvas.freeDrawingBrush.color = color;
+            }
+        }
+        
+        editor.updateSwatchUI(color);
+
         if (activeObject) {
             if (activeObject.type === 'i-text') activeObject.set('fill', color);
             else activeObject.set('stroke', color);
@@ -740,6 +978,7 @@ document.querySelectorAll('.swatch').forEach(swatch => {
         }
     });
 });
+
 
 document.getElementById('font-size-input').addEventListener('input', (e) => {
     const size = parseInt(e.target.value);
@@ -754,12 +993,56 @@ document.getElementById('font-size-input').addEventListener('input', (e) => {
     }
 });
 
+// Font Size Dropdown Logic
+const commonFontSizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72, 96, 120, 144];
+const fontSizeMenu = document.getElementById('font-size-menu');
+const fontSizeBtn = document.getElementById('font-size-dropdown-btn');
+const fontSizeInput = document.getElementById('font-size-input');
+
+if (fontSizeMenu && fontSizeBtn && fontSizeInput) {
+    commonFontSizes.forEach(size => {
+        const option = document.createElement('div');
+        option.className = 'font-size-option';
+        option.innerText = size;
+        option.addEventListener('click', () => {
+            fontSizeInput.value = size;
+            // Trigger the input event to update the editor/canvas
+            fontSizeInput.dispatchEvent(new Event('input'));
+            fontSizeMenu.classList.remove('show');
+        });
+        fontSizeMenu.appendChild(option);
+    });
+
+    fontSizeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fontSizeMenu.classList.toggle('show');
+    });
+
+    document.addEventListener('click', () => {
+        fontSizeMenu.classList.remove('show');
+    });
+}
+
+
 document.getElementById('custom-color').addEventListener('input', (e) => {
     const color = e.target.value;
-    editor.color = color;
-    document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+    
+    if (editor.tool === 'highlight') {
+        editor.highlightColor = color;
+        if (editor.canvas.freeDrawingBrush) {
+            editor.canvas.freeDrawingBrush.color = `${color}66`;
+        }
+    } else {
+        editor.color = color;
+        if (editor.tool === 'pen' && editor.canvas.freeDrawingBrush) {
+            editor.canvas.freeDrawingBrush.color = color;
+        }
+    }
+    
+    editor.updateSwatchUI(color);
     
     const activeObject = editor.canvas.getActiveObject();
+
     if (activeObject) {
         if (activeObject.type === 'i-text') activeObject.set('fill', color);
         else activeObject.set('stroke', color);
@@ -801,13 +1084,24 @@ document.getElementById('btn-underline').addEventListener('click', () => {
     }
 });
 
-// Tool selection for dropdown items
-document.querySelectorAll('.dropdown-content .tool-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const tool = btn.id.replace('tool-', '');
-        editor.setTool(tool);
+document.getElementById('btn-lock-aspect').addEventListener('click', () => {
+    editor.lockAspect = !editor.lockAspect;
+    document.getElementById('btn-lock-aspect').classList.toggle('active', editor.lockAspect);
+    
+    // In Fabric v4+, uniformScaling controls corner aspect ratio
+    editor.canvas.uniformScaling = editor.lockAspect;
+    
+    // Update active objects for good measure
+    const activeObjects = editor.canvas.getActiveObjects();
+    activeObjects.forEach(obj => {
+        obj.set('lockUniScaling', editor.lockAspect);
     });
+    editor.canvas.requestRenderAll();
 });
+
+
+
+
 
 document.getElementById('font-family-select').addEventListener('change', (e) => {
     const family = e.target.value;
@@ -833,3 +1127,83 @@ editor.canvas.on('mouse:wheel', function(opt) {
     opt.e.preventDefault();
     opt.e.stopPropagation();
 });
+
+// Recording Globals
+let mediaRecorder;
+let recordedChunks = [];
+let recordingStartTime;
+let recordingTimerInterval;
+let recordingStream;
+
+
+async function startRecording() {
+    console.log('Starting full screen recording');
+    
+    try {
+        const sources = await window.electronAPI.getSources();
+        const source = sources[0]; 
+        
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+                mandatory: {
+                    chromeMediaSource: 'desktop',
+                    chromeMediaSourceId: source.id,
+                    minWidth: 1280,
+                    maxWidth: 4000,
+                    minHeight: 720,
+                    maxHeight: 4000
+                }
+            }
+        });
+        
+        recordingStream = stream;
+        
+        mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+
+        
+        recordedChunks = [];
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) recordedChunks.push(e.data);
+        };
+        
+        mediaRecorder.onstop = async () => {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const buffer = await blob.arrayBuffer();
+            const savedPath = await window.electronAPI.saveVideo(buffer);
+            if (savedPath) {
+                showNotification('ScreenTaker', { body: `Video saved to: ${savedPath}` });
+            }
+            
+            // Clean up
+            recordingStream.getTracks().forEach(track => track.stop());
+            recordingStream = null;
+        };
+        
+        mediaRecorder.start();
+        
+        // UI Updates
+        document.getElementById('recording-status').classList.remove('hidden');
+        document.getElementById('recording-timer').innerText = '00:00';
+        recordingStartTime = Date.now();
+        recordingTimerInterval = setInterval(() => {
+            const elapsed = Date.now() - recordingStartTime;
+            const mins = Math.floor(elapsed / 60000).toString().padStart(2, '0');
+            const secs = Math.floor((elapsed % 60000) / 1000).toString().padStart(2, '0');
+            document.getElementById('recording-timer').innerText = `${mins}:${secs}`;
+        }, 1000);
+        
+    } catch (err) {
+        console.error('Failed to start recording:', err);
+        alert('Could not start screen recording. Make sure you have granted screen capture permissions.');
+    }
+}
+
+function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+    }
+    clearInterval(recordingTimerInterval);
+    document.getElementById('recording-status').classList.add('hidden');
+}
+

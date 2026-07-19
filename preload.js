@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onBaseScreenshot: (callback) => ipcRenderer.on('base-screenshot', (_event, value) => callback(value)),
   selectDirectory: () => ipcRenderer.invoke('select-directory'),
   saveFile: (data) => ipcRenderer.invoke('save-file', data),
+  saveVideo: (buffer) => ipcRenderer.invoke('save-video', buffer),
 });
+

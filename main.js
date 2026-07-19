@@ -46,6 +46,7 @@ function createOverlayWindow() {
     hasShadow: false,
     movable: false,
     resizable: false,
+    show: false, // Don't show until ready
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -59,10 +60,16 @@ function createOverlayWindow() {
 
   overlayWindow.loadFile('overlay.html');
   
+  overlayWindow.once('ready-to-show', () => {
+    overlayWindow.show();
+    overlayWindow.focus();
+  });
+
   overlayWindow.on('closed', () => {
     overlayWindow = null;
   });
 }
+
 
 app.whenReady().then(() => {
   createMainWindow();
@@ -87,35 +94,51 @@ ipcMain.handle('get-sources', async () => {
 });
 
 ipcMain.on('start-snip', async () => {
+  console.log('--- Start Snip Initiated ---');
+  console.time('total-start-snip');
+  
   if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.close();
+    console.log('Destroying existing overlay...');
+    overlayWindow.destroy();
+    overlayWindow = null;
   }
   
   // Hide main window first
+  console.log('Hiding main window...');
   mainWindow.hide();
   
   // Wait for window to disappear from OS compositor
+  console.time('hide-window-delay');
   await new Promise(resolve => setTimeout(resolve, 300));
+  console.timeEnd('hide-window-delay');
   
   // Capture screens
   const primaryDisplay = screen.getPrimaryDisplay();
+  const scaleFactor = primaryDisplay.scaleFactor || 1;
+  const screenWidth = Math.floor(primaryDisplay.bounds.width * scaleFactor);
+  const screenHeight = Math.floor(primaryDisplay.bounds.height * scaleFactor);
   
+  console.log(`Capturing screen: ${screenWidth}x${screenHeight} @ ${scaleFactor}x`);
+  console.time('desktop-capturer-get-sources');
   const sources = await desktopCapturer.getSources({ 
     types: ['screen'], 
     thumbnailSize: {
-      width: 5000, // Massive size to ensure no downscaling
-      height: 5000
-    }
+      width: screenWidth,
+      height: screenHeight
+    },
+    fetchWindowIcons: false
   });
+  console.timeEnd('desktop-capturer-get-sources');
   
   // Find the source that matches the primary display
-  // Some versions of Electron use different ID formats
+  console.time('process-thumbnail');
   const primarySource = sources.find(s => 
     s.display_id === primaryDisplay.id.toString() || 
     s.id.includes(primaryDisplay.id.toString())
   ) || sources[0];
 
   const screenshot = primarySource.thumbnail.toDataURL();
+  console.timeEnd('process-thumbnail');
   
   // Tell renderer we have the base screenshot and display info
   mainWindow.webContents.send('base-screenshot', {
@@ -123,12 +146,15 @@ ipcMain.on('start-snip', async () => {
     logicalBounds: primaryDisplay.bounds
   });
   
+  console.log('Creating overlay window...');
   createOverlayWindow();
+  console.timeEnd('total-start-snip');
 });
 
 ipcMain.on('snip-complete', (event, selection) => {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.close();
+    overlayWindow.destroy();
+    overlayWindow = null;
   }
   mainWindow.show();
   mainWindow.focus();
@@ -137,11 +163,13 @@ ipcMain.on('snip-complete', (event, selection) => {
 
 ipcMain.on('close-overlay', () => {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.close();
+    overlayWindow.destroy();
+    overlayWindow = null;
   }
   mainWindow.show();
   mainWindow.focus();
 });
+
 
 ipcMain.handle('select-directory', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -169,3 +197,21 @@ ipcMain.handle('save-file', async (event, { dataUrl, filename, defaultPath }) =>
   }
   return null;
 });
+
+ipcMain.handle('save-video', async (event, buffer) => {
+  const { dialog } = require('electron');
+  const path = require('path');
+  const fs = require('fs');
+
+  const result = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: `recording-${Date.now()}.webm`,
+    filters: [{ name: 'Videos', extensions: ['webm'] }]
+  });
+
+  if (result.filePath) {
+    fs.writeFileSync(result.filePath, Buffer.from(buffer));
+    return result.filePath;
+  }
+  return null;
+});
+
